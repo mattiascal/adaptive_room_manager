@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.9
+
+- Fixed lights being switched off in an occupied, dark room after their integration restarted (for example a Z-Wave JS update). Lights that became unavailable while on were treated as off, so the lux they produced was stored as natural light and ARM concluded that lighting was no longer needed. Lux readings are now ignored while a managed light that was last seen on is unavailable or unknown, for up to one hour (so a bulb cut off at the wall does not freeze the stored value).
+- ARM no longer repeats `light.turn_off` to unavailable lights at every sensor update. They stay tracked and are switched off when they come back, if that is still appropriate.
+- Added regression tests for unavailable lights.
+
 ## 0.6.8
 
 - Switching Sleep mode off now resumes the room's normal lighting rules, as if someone had just entered. The room is occupied and a fresh lighting cycle starts; with no presence sensor active the normal absence delay runs and vacancy switches the lights off as usual. This replaces the 0.6.6 behavior (presence cleared at once when no sensor was active).
