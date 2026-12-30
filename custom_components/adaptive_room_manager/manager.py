@@ -86,6 +86,7 @@ from .const import (
     ARM_COMMAND_WINDOW_SECONDS,
     ENTRY_TYPE_HOME,
     LUX_SETTLE_SECONDS,
+    LUX_UNREACHABLE_HOLD_SECONDS,
     SLEEP_COLOR_RGB,
     LIGHT_FEATURE_FLASH,
     SLEEP_EXIT_BLINK_SECONDS,
@@ -136,6 +137,9 @@ class RoomManager:
         # still reports the artificial light for a few seconds.
         self._lux_settle_until = 0.0
         self._lux_settle_cancel = None
+        # Managed lights that became unreachable while lit, with the loop time
+        # it was first noticed.
+        self._unreachable_since: dict[str, float] = {}
         # Delayed switch-off of tracked lights that came back on (after being
         # unavailable) while the room is vacant.
         self._orphan_sweep_cancel = None
@@ -471,6 +475,25 @@ class RoomManager:
         """Return whether a light cannot currently receive a command."""
         state = self.hass.states.get(entity_id)
         return state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+    def _unreachable_lights_may_be_lit(self) -> bool:
+        """Return whether a managed light vanished while it was on.
+
+        A light that drops off the network (Z-Wave or Zigbee restart) keeps
+        shining, so the lux sensors still measure it. The doubt expires after a
+        while, so a lit bulb cut off at the wall does not freeze the stored lux.
+        """
+        now = self.hass.loop.time()
+        self._unreachable_since = {
+            entity_id: self._unreachable_since.get(entity_id, now)
+            for entity_id in self._all_lights()
+            if self._light_is_lost(entity_id)
+            and self._last_light_states.get(entity_id, {}).get("state") == STATE_ON
+        }
+        return any(
+            now - since < LUX_UNREACHABLE_HOLD_SECONDS
+            for since in self._unreachable_since.values()
+        )
 
     @callback
     def _track_turned_on(self, event) -> None:
@@ -1242,7 +1265,8 @@ class RoomManager:
                 continue
 
         lux_settled = self.hass.loop.time() >= self._lux_settle_until
-        if not lights_on and lux_values and lux_settled:
+        maybe_lit = self._unreachable_lights_may_be_lit()
+        if not lights_on and not maybe_lit and lux_values and lux_settled:
             self._store_natural_lux(sum(lux_values) / len(lux_values))
 
         valid_covers = []
@@ -1387,6 +1411,15 @@ class RoomManager:
         else:
             # No maintenance commands while the same occupancy cycle continues.
             to_off = set()
+
+        # Home Assistant drops commands to unavailable lights. They stay tracked
+        # and are switched off, if still appropriate, when they come back.
+        to_off = {
+            entity_id
+            for entity_id in to_off
+            if (state := self.hass.states.get(entity_id)) is not None
+            and state.state != STATE_UNAVAILABLE
+        }
 
         auto_before = set(self.auto_lights)
         if to_on:

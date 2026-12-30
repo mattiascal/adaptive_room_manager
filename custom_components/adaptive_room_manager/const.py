@@ -4,7 +4,7 @@ DOMAIN = "adaptive_room_manager"
 NAME = "Adaptive Room Manager"
 MANUFACTURER = "Adaptive Room Manager"
 MODEL = "Adaptive Room"
-VERSION = "0.6.8"
+VERSION = "0.6.9"
 PLATFORMS = ["binary_sensor", "sensor", "switch", "number", "select"]
 
 CONF_ENTRY_TYPE = "entry_type"
@@ -76,6 +76,10 @@ DEFAULT_SLEEP_RESTORE_TRANSITION = 3.0
 # Seconds to wait before a lux reading is trusted: after a light went off, and
 # after Sleep mode ended (while the sleep lights are held in SLEEP_EXIT_RGB_COLOR).
 LUX_SETTLE_SECONDS = 10
+
+# How long a light that became unreachable while on is assumed to be still lit,
+# so lux readings are not taken as natural light.
+LUX_UNREACHABLE_HOLD_SECONDS = 3600
 SLEEP_EXIT_RGB_COLOR = (255, 140, 0)
 # Lights without color support run one of these effects (first one the light
 # offers) for a few seconds, then one of the stop effects if it offers any.
